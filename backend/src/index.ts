@@ -291,7 +291,13 @@ for (const [route, action] of [
     const linkIds = toIds(request.body?.linkIds)
     const packageIds = toIds(request.body?.packageIds)
     if (!linkIds || !packageIds || linkIds.length + packageIds.length === 0) return reply.code(400).send({ error: 'Invalid body' })
-    await dev(request).grabber[action](linkIds, packageIds)
+    const device = dev(request)
+    await device.grabber[action](linkIds, packageIds)
+    // JD's own "start downloads after adding" (LinkgrabberAutoStartEnabled) only applies to its own GUI buttons, the API
+    // move does not start anything. Mirror the setting, so moved links do not sit there once the list had run empty.
+    if (action === 'moveToDownloads' && (await device.config.settings()).autostart) {
+      await device.poller.startIfStopped().catch((error: Error) => app.log.warn(`autostart after move failed: ${error.message}`))
+    }
     return { ok: true }
   })
 }

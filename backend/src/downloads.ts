@@ -156,6 +156,15 @@ export class DownloadsPoller {
     return this.refresh()
   }
 
+  // Starts the download controller only if it is stopped (JD stops it once the list is done). Never touches a paused or
+  // running controller. Used after moving links from the linkgrabber, which on its own does not start anything.
+  async startIfStopped(): Promise<boolean> {
+    const state = await this.getState()
+    if (state !== 'stopped' && state !== 'idle') return false
+    await this.client.callDevice(this.deviceId, '/downloadcontroller/start', [])
+    return true
+  }
+
   // Read-only: links (parts) of a single package.
   async getLinks(packageUuid: number): Promise<DownloadLink[]> {
     const stopMark = await this.getStopMark()
