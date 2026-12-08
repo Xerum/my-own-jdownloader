@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUpCircle, Loader, Pause, Play, Square } from '@lucide/vue'
+import { ArrowUpCircle, BrushCleaning, Loader, Pause, Play, Square } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { askConfirm } from './confirm'
 import { devices, updates, withDevice } from './devices'
@@ -84,6 +84,41 @@ const primary = async () => {
   if (ok) void send(ids, 'start')
 }
 
+// Removes every finished link of the whole list (JD's "clean up finished"); unfinished links and the files on disk stay.
+const withPackages = computed(() => props.targets.filter((id) => (props.snapshots[id]?.packages.length ?? 0) > 0))
+const finishedPackages = computed(() => props.targets.reduce((n, id) => n + (props.snapshots[id]?.packages.filter((p) => p.finished).length ?? 0), 0))
+
+const cleanFinished = async () => {
+  const ids = withPackages.value
+  const n = finishedPackages.value
+  const ok = await askConfirm({
+    title: 'Clean up finished',
+    message: `All finished downloads${deviceNames(ids)} will be removed from the list (${n} finished package${n === 1 ? '' : 's'}, plus finished links in other packages). The files on disk stay.`,
+    confirmLabel: 'Remove finished',
+    danger: true
+  })
+  if (!ok) return
+  busy.value = true
+  try {
+    await Promise.all(
+      ids.map(async (id) => {
+        const packageIds = props.snapshots[id]?.packages.map((p) => p.uuid) ?? []
+        if (!packageIds.length) return
+        const res = await fetch(withDevice('/api/downloads/cleanup', id), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ linkIds: [], packageIds, action: 'DELETE_FINISHED' })
+        })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      })
+    )
+  } catch (e) {
+    showError(`Cleaning up failed: ${e instanceof Error ? e.message : e}`)
+  } finally {
+    busy.value = false
+  }
+}
+
 const stop = async () => {
   const ids = withState('running', 'pause')
   const ok = await askConfirm({
@@ -103,6 +138,7 @@ const stop = async () => {
       <Play v-else :size="18" />
     </button>
     <button type="button" class="stop" title="Stop all downloads" aria-label="Stop all downloads" :disabled="busy || !canStop" @click="stop"><Square :size="16" /></button>
+    <button type="button" class="clean" title="Clean up finished downloads" aria-label="Clean up finished downloads" :disabled="busy || !withPackages.length" @click="cleanFinished"><BrushCleaning :size="17" /></button>
     <button v-if="updateAvailable" type="button" class="update" :title="isUpdating ? 'Update running' : 'Update available (click to install)'" aria-label="Update JDownloader" :disabled="busy || isUpdating" @click="update"><Loader v-if="isUpdating" :size="18" class="spin" /><ArrowUpCircle v-else :size="18" /></button>
   </div>
 </template>
@@ -120,4 +156,5 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .update:disabled { opacity: 1; }
 .stop:hover:not(:disabled) { color: #d14343; }
+.clean:hover:not(:disabled) { color: var(--accent); }
 </style>
