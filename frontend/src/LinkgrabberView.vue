@@ -3,7 +3,7 @@ import { vMarquee } from './marquee'
 import { coarsePointer, longPress } from './longPress'
 import { toneIcon } from './iconTone'
 import { withDevice } from './devices'
-import { ChevronRight, GripVertical, CircleCheck, CircleHelp, CircleX, Folder, Inbox, PowerOff, Loader, PackagePlus, Trash2, X } from '@lucide/vue'
+import { ChevronRight, GripVertical, CircleCheck, CircleHelp, CircleX, Folder, Inbox, ListX, PowerOff, Loader, PackagePlus, Trash2, X } from '@lucide/vue'
 import { computed, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { askConfirm } from './confirm'
 import { inMergeZone, useDragReorder } from './dragReorder'
@@ -331,6 +331,35 @@ const removeSelected = async () => {
   const ok = await askConfirm({ title: 'Remove links', message: `${n} link${n === 1 ? '' : 's'} will be removed from the linkgrabber.`, confirmLabel: 'Remove', danger: true })
   if (ok) void act('remove')
 }
+// Empties the whole linkgrabber, also what the filters hide and what is not selected (only JD's known packages,
+// not those shown ahead of JD by pendingOps).
+const removeAll = async () => {
+  const packageIds = props.state?.packages.map((p) => p.uuid) ?? []
+  if (!packageIds.length) return
+  const links = props.state?.packages.reduce((n, p) => n + p.links.length, 0) ?? 0
+  const ok = await askConfirm({
+    title: 'Clear linkgrabber',
+    message: `Everything in the linkgrabber will be removed (${packageIds.length} package${packageIds.length === 1 ? '' : 's'}, ${links} link${links === 1 ? '' : 's'}${filtersActive.value ? ', including those hidden by the filters' : ''}). The download list is not touched.`,
+    confirmLabel: 'Remove all',
+    danger: true
+  })
+  if (!ok) return
+  busy.value = true
+  try {
+    const res = await fetch(withDevice('/api/linkgrabber/remove', props.device), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ packageIds })
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    selected.value = new Set()
+    emit('changed')
+  } catch (e) {
+    showError(`Clearing the linkgrabber failed: ${e instanceof Error ? e.message : e}`)
+  } finally {
+    busy.value = false
+  }
+}
 </script>
 
 <template>
@@ -342,6 +371,7 @@ const removeSelected = async () => {
       </label>
       <button type="button" :disabled="!visibleLinks.length" @click="selectOnline"><CircleCheck :size="14" /> Select online</button>
       <span class="spacer" />
+      <button type="button" class="danger" title="Remove everything from the linkgrabber" :disabled="busy || !state?.packages.length" @click="removeAll"><ListX :size="14" /> Remove all</button>
       <button type="button" class="danger" :disabled="busy || !selected.size" @click="removeSelected"><Trash2 :size="14" /> Remove</button>
       <button type="button" class="primary" :disabled="busy || !selected.size" @click="moveSelected"><PackagePlus :size="14" /> To downloads ({{ selected.size }})</button>
     </div>
