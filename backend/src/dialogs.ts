@@ -1,4 +1,4 @@
-import type { MyJdClient } from './myjd/client.js'
+import type { JdApiClient } from './myjd/client.js'
 
 // The questions JD would ask on its desktop (links that are already there, an unknown archive password, a file that exists, ...).
 // The device lists them under /dialogs; every answer says how the dialog was closed and what was chosen or typed.
@@ -123,7 +123,7 @@ export class Dialogs {
   private readonly known = new Map<number, { type: string; dialog: JdDialog | null }>()
 
   constructor(
-    private readonly client: MyJdClient,
+    private readonly client: JdApiClient,
     private readonly deviceId: string
   ) {}
 

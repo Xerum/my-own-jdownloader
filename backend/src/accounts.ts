@@ -1,4 +1,4 @@
-import type { MyJdClient } from './myjd/client.js'
+import type { JdApiClient } from './myjd/client.js'
 
 // The premium accounts of one JDownloader (/accountsV2). Passwords only ever go to the device, never back.
 export interface Account {
@@ -73,7 +73,7 @@ export class Accounts {
   private hosters?: { at: number; list: string[] }
 
   constructor(
-    private readonly client: MyJdClient,
+    private readonly client: JdApiClient,
     private readonly deviceId: string
   ) {}
 

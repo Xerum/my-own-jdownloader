@@ -1,4 +1,4 @@
-import type { MyJdClient } from './myjd/client.js'
+import type { JdApiClient } from './myjd/client.js'
 
 export const SKIP_TYPES = ['SINGLE', 'BLOCK_HOSTER', 'BLOCK_PACKAGE', 'BLOCK_ALL_CAPTCHAS', 'REFRESH'] as const
 export type SkipType = (typeof SKIP_TYPES)[number]
@@ -27,7 +27,7 @@ export interface CaptchaDetails extends CaptchaJob {
 // (the token is bound to that domain) and hands the token back through here.
 export class Captchas {
   constructor(
-    private readonly client: MyJdClient,
+    private readonly client: JdApiClient,
     private readonly deviceId: string
   ) {}
 

@@ -1,4 +1,4 @@
-import type { MyJdClient } from './myjd/client.js'
+import type { JdApiClient } from './myjd/client.js'
 
 // System information and power actions of one JDownloader (/system, /jd and /update).
 export interface JdSystemInfo {
@@ -47,7 +47,7 @@ const POWER_CALLS: Record<PowerAction, { path: string; params: unknown[] }> = {
 
 export class JdSystem {
   constructor(
-    private readonly client: MyJdClient,
+    private readonly client: JdApiClient,
     private readonly deviceId: string
   ) {}
 

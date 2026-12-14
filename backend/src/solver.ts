@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { MyJdClient } from './myjd/client.js'
+import type { JdApiClient } from './myjd/client.js'
 
 // JDownloader's (legacy) Anti-Captcha solver has a configurable server address. We register ourselves
 // there, so that captchas JD cannot show in a browser (e.g. Cloudflare Turnstile) are sent to us.
@@ -29,7 +29,7 @@ export class SolverRegistration {
   private cached?: State
 
   constructor(
-    private readonly client: MyJdClient,
+    private readonly client: JdApiClient,
     private readonly deviceId: string,
     private readonly stateFile: string
   ) {}

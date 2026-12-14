@@ -1,4 +1,4 @@
-import type { MyJdClient } from './myjd/client.js'
+import type { JdApiClient } from './myjd/client.js'
 
 export type Area = 'downloads' | 'linkgrabber'
 
@@ -37,7 +37,7 @@ const afterFor = (order: number[], wanted: Set<number>, position: MovePosition):
 
 export class ListOps {
   constructor(
-    private readonly client: MyJdClient,
+    private readonly client: JdApiClient,
     private readonly deviceId: string,
     private readonly area: Area
   ) {}
