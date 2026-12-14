@@ -71,8 +71,12 @@ class BackgroundService : Service() {
                 val ok = try {
                     if (AppState.inFront) {
                         // The interface in front asks for everything itself (and every ask goes on to the MyJDownloader API). The baseline of
-                        // the finished downloads is dropped, so nothing is reported for what happened while the user was looking.
+                        // the finished downloads is dropped, so nothing is reported for what happened while the user was looking. Captcha
+                        // notifications already shown are dropped too, so a captcha solved in the interface does not keep a stale notification
+                        // around until the app goes back to the background and the next poll notices it is gone.
                         unfinished.clear()
+                        for (id in notified) Notifier.cancel(this, id)
+                        notified.clear()
                     } else {
                         poll()
                         // Downloads change slowly and every look asks the JDownloader: every second round (30 s) is enough.
