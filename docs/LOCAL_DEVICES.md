@@ -118,6 +118,37 @@ many went to local-only devices (`localCalls`), so it stays visible which path i
 - **Nothing in `LOCAL_DEVICES` shows up, or the app fails to start:** check the app's log for `LOCAL_DEVICES entry ignored` (wrong
   format) or a connection error. Confirm step 1 and 2 again, in order — the most common miss is forgetting the JDownloader
   restart.
-- **Downloads and the link grabber work, but a Turnstile/hCaptcha/reCAPTCHA captcha never shows up:** that is `JD_SOLVER_URL`
-  (external captcha solver registration), unrelated to the account question — set it the same way you would for a MyJDownloader
-  device.
+- **Downloads and the link grabber work, but a Turnstile captcha never shows up:** that is `JD_SOLVER_URL` (external captcha
+  solver registration), unrelated to the account question — set it the same way you would for a MyJDownloader device.
+- **Captchas never appear at all** (the download sits at "Wait for Captcha-Slot" and nothing shows up): see below.
+
+### Captchas never appear
+
+A JDownloader only hands out captcha jobs through its API while its internal MyJDownloader *connect thread* is running. Without a
+MyJDownloader account that thread never starts, so the download waits for a captcha slot forever and the job never shows up here
+(or anywhere else). This depends on the JDownloader, not on this app. It was reproduced with the `jlesage/jdownloader-2` image and
+hCaptcha (fastfile.cc); other captcha types are expected to behave the same, but were not tried. A JDownloader that still has a
+MyJDownloader account configured usually does not have the problem, because its thread runs.
+
+The workaround keeps that thread running without it ever reaching MyJDownloader: give it a made-up login and point it at an
+address that refuses the connection, so it stays in a retry loop (`SERVER_DOWN`).
+
+1. Stop the JDownloader (or the container).
+2. Open `cfg/org.jdownloader.api.myjdownloader.MyJDownloaderSettings.json` in its data folder (in the `jlesage` image: `/config/cfg/`).
+3. Set these four values (the file is a flat JSON object, keep the other keys):
+
+   ```json
+   "autoconnectenabledv2": true,
+   "email": "local@example.invalid",
+   "password": "unused",
+   "serverhost": "127.0.0.1"
+   ```
+
+4. Start the JDownloader again.
+
+All four are needed: with `serverhost` set but an empty email/password the problem stays, and so it does with a made-up login
+against the real `api.jdownloader.org` (the login fails and the thread ends). JDownloader never writes `email`, `password` or
+`serverhost` to its API, so the app cannot set them for you. Afterwards the JDownloader shows `SERVER_DOWN` as its MyJDownloader
+state; that is expected.
+
+The web UI shows a note on a local device when a download waited for a captcha slot for a minute without any captcha appearing.
