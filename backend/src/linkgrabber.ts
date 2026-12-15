@@ -1,4 +1,4 @@
-import type { MyJdClient } from './myjd/client.js'
+import type { JdApiClient } from './myjd/client.js'
 
 export interface GrabberPackage {
   uuid: number
@@ -44,7 +44,7 @@ export interface AddLinksOptions {
 
 export class Linkgrabber {
   constructor(
-    private readonly client: MyJdClient,
+    private readonly client: JdApiClient,
     private readonly deviceId: string
   ) {}
 

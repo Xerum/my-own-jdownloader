@@ -1,4 +1,4 @@
-import type { MyJdClient } from './myjd/client.js'
+import type { JdApiClient } from './myjd/client.js'
 
 // The settings of the JDownloader itself, read and written through its config API. The list of what exists
 // comes from the device (/config/list), this file only decides what we show and where.
@@ -183,7 +183,7 @@ const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$
 
 export class JdConfig {
   constructor(
-    private readonly client: MyJdClient,
+    private readonly client: JdApiClient,
     private readonly deviceId: string
   ) {}
 

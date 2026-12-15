@@ -12,7 +12,7 @@ import { DownloadsPoller } from './downloads.js'
 import { Linkgrabber } from './linkgrabber.js'
 import { ListOps } from './listops.js'
 import { SolverRegistration } from './solver.js'
-import type { Device, MyJdClient } from './myjd/client.js'
+import type { Device, JdApiClient, MyJdClient } from './myjd/client.js'
 
 // Everything that talks to one JDownloader device.
 export class DeviceContext {
@@ -29,7 +29,7 @@ export class DeviceContext {
   readonly listOps: { downloads: ListOps; linkgrabber: ListOps }
 
   constructor(
-    client: MyJdClient,
+    client: JdApiClient,
     readonly device: Device,
     solverStateFile: string,
     onStatus?: (context: DeviceContext, online: boolean) => void
@@ -51,6 +51,9 @@ export class DeviceContext {
 
   // MyJDownloader drops devices from its list soon after they went offline; we keep them (see DeviceRegistry).
   listed = true
+  // Set for a device added through DeviceRegistry.addLocal: it does not come from MyJDownloader's device list, so the relay-based
+  // refresh() must never prune or offline-mark it, and it is not part of the known-devices file either.
+  external = false
 
   get id(): string {
     return this.device.id
@@ -91,7 +94,9 @@ export class DeviceRegistry {
   private readonly knownFile: string
 
   constructor(
-    private readonly client: MyJdClient,
+    // Undefined in a fully account-free setup (only LOCAL_DEVICES, no MyJD login at all): refresh() then does nothing, there is
+    // simply no relay-listed device to discover, only the ones added through addLocal.
+    private readonly client: MyJdClient | undefined,
     private readonly options: { only?: string[]; defaultName?: string; legacySolverFile: string; onOnline?: (context: DeviceContext) => void; onStatus?: (context: DeviceContext, online: boolean) => void }
   ) {
     this.knownFile = join(dirname(options.legacySolverFile), 'devices.json')
@@ -113,7 +118,9 @@ export class DeviceRegistry {
   }
 
   private saveKnown(): void {
-    const saved = this.all().map((c) => ({ ...c.device, lastSeen: this.lastSeen.get(c.id) ?? Date.now() }))
+    const saved = this.all()
+      .filter((c) => !c.external)
+      .map((c) => ({ ...c.device, lastSeen: this.lastSeen.get(c.id) ?? Date.now() }))
     mkdirSync(dirname(this.knownFile), { recursive: true })
     writeFileSync(this.knownFile, JSON.stringify(saved), { mode: 0o600 })
   }
@@ -133,8 +140,10 @@ export class DeviceRegistry {
 
   async refresh(): Promise<void> {
     this.lastRefreshAt = Date.now()
+    const client = this.client
+    if (!client) return
     const wanted = (d: Device) => !this.options.only?.length || this.options.only.includes(d.name)
-    const listed = (await this.client.listDevices()).filter(wanted)
+    const listed = (await client.listDevices()).filter(wanted)
     const listedIds = new Set(listed.map((d) => d.id))
     const first = this.contexts.size === 0
     const now = Date.now()
@@ -147,6 +156,7 @@ export class DeviceRegistry {
     // Devices that are currently offline: the remembered ones, as long as they are not too old.
     const remembered = first ? this.loadKnown().filter((d) => wanted(d) && !listedIds.has(d.id) && !superseded(d)) : []
     for (const [id, context] of this.contexts) {
+      if (context.external) continue
       if (!listedIds.has(id) && (superseded(context.device) || now - (this.lastSeen.get(id) ?? 0) >= FORGET_AFTER_MS)) {
         context.bandwidth.stop()
         this.contexts.delete(id)
@@ -162,7 +172,7 @@ export class DeviceRegistry {
       const isListed = listedIds.has(device.id)
       let context = this.contexts.get(device.id)
       if (!context) {
-        context = new DeviceContext(this.client, { ...device }, this.solverStateFile(device.id, defaultOf(device.id)), this.options.onStatus)
+        context = new DeviceContext(client, { ...device }, this.solverStateFile(device.id, defaultOf(device.id)), this.options.onStatus)
         context.listed = isListed
         this.contexts.set(device.id, context)
         if (isListed) context.bandwidth.start()
@@ -179,7 +189,7 @@ export class DeviceRegistry {
     }
     // Gone from the list: keep the context, but stop asking it.
     for (const context of this.contexts.values()) {
-      if (listedIds.has(context.id) || !context.listed) continue
+      if (context.external || listedIds.has(context.id) || !context.listed) continue
       context.listed = false
       context.bandwidth.stop()
     }
@@ -191,6 +201,22 @@ export class DeviceRegistry {
     const file = join(dirname(this.options.legacySolverFile), `solver-${deviceId.replace(/[^\w-]/g, '_')}.json`)
     if (isDefault && !existsSync(file) && existsSync(this.options.legacySolverFile)) renameSync(this.options.legacySolverFile, file)
     return file
+  }
+
+  // A device that is not on the MyJDownloader account at all (see LocalJdClient): added once at startup, kept forever (no relay
+  // list to drop it from), and never written to the known-devices file.
+  addLocal(id: string, name: string, client: JdApiClient): DeviceContext {
+    // refresh() never runs (or never sees a MyJD device) in an account-free setup, so it never gets to set this; without a
+    // default, every request that does not pass ?device= explicitly would find no device at all.
+    const isDefault = name === this.options.defaultName || !this.defaultId
+    const context = new DeviceContext(client, { id, name, type: 'local' }, this.solverStateFile(id, isDefault), this.options.onStatus)
+    if (isDefault) this.defaultId = id
+    context.external = true
+    context.listed = true
+    this.contexts.set(id, context)
+    context.bandwidth.start()
+    this.options.onOnline?.(context)
+    return context
   }
 
   all(): DeviceContext[] {

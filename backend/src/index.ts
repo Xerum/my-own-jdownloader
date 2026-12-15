@@ -19,14 +19,16 @@ import { CaptchaAutoSolver } from './captchaautosolver.js'
 import { join } from 'node:path'
 import { SolverTasks } from './solver.js'
 import { MyJdClient } from './myjd/client.js'
+import { LocalJdClient } from './myjd/local-client.js'
 import { registerMcp } from './mcp.js'
 import { McpLog } from './mcplog.js'
 import { UiSettingsStore } from './uisettings.js'
 import { VERSION } from './version.js'
 import { checkBackendUpdate } from './update.js'
 
-const { MYJD_EMAIL, MYJD_PASSWORD, MYJD_DEVICE, MYJD_DEVICES, UI_PASSWORD } = process.env
-if (!MYJD_EMAIL || !MYJD_PASSWORD) throw new Error('MYJD_EMAIL and MYJD_PASSWORD must be set')
+const { MYJD_EMAIL, MYJD_PASSWORD, MYJD_DEVICE, MYJD_DEVICES, UI_PASSWORD, LOCAL_DEVICES } = process.env
+// A fully account-free setup (only LOCAL_DEVICES, see below) skips MyJDownloader entirely; otherwise both are required.
+if ((!MYJD_EMAIL || !MYJD_PASSWORD) && !LOCAL_DEVICES) throw new Error('MYJD_EMAIL and MYJD_PASSWORD must be set (or LOCAL_DEVICES, for an account-free setup)')
 
 const port = Number(process.env.PORT ?? 3000)
 // Readable log lines; the requests that only poll are not logged, actions and failures are (see the hook below).
@@ -62,8 +64,13 @@ const retryUntilSuccess = async <T>(label: string, fn: () => Promise<T>): Promis
   }
 }
 
-const client = new MyJdClient(MYJD_EMAIL, MYJD_PASSWORD)
-await retryUntilSuccess('MyJD login', () => client.connect())
+let client: MyJdClient | undefined
+if (MYJD_EMAIL && MYJD_PASSWORD) {
+  client = new MyJdClient(MYJD_EMAIL, MYJD_PASSWORD)
+  await retryUntilSuccess('MyJD login', () => client!.connect())
+} else {
+  app.log.warn('MYJD_EMAIL/MYJD_PASSWORD not set: running account-free, only the devices in LOCAL_DEVICES are available')
+}
 
 // Registers us as Anti-Captcha service in a device, unless the user has set up one of their own there.
 const solverUrl = process.env.JD_SOLVER_URL
@@ -93,10 +100,31 @@ const registry = new DeviceRegistry(client, {
     void registerSolver(context)
   }
 })
-await retryUntilSuccess('Device discovery', async () => {
-  await registry.start()
-  if (!registry.all().length) throw new Error('No JDownloader device found on this account')
-})
+if (client) {
+  await retryUntilSuccess('Device discovery', async () => {
+    await registry.start()
+    if (!registry.all().length) throw new Error('No JDownloader device found on this account')
+  })
+}
+
+// Devices with no MyJDownloader account at all, talked to straight over the LAN through their own unauthenticated local API
+// (see myjd/local-client.ts): "name@host:port", comma-separated. Trusted LAN only - this has no encryption or login of its own.
+const localClients: LocalJdClient[] = []
+for (const entry of LOCAL_DEVICES?.split(',').map((s) => s.trim()).filter(Boolean) ?? []) {
+  const match = entry.match(/^([^@]+)@([^:]+):(\d+)$/)
+  if (!match) {
+    app.log.error(`LOCAL_DEVICES entry ignored, expected "name@host:port": "${entry}"`)
+    continue
+  }
+  const [, name, host, portStr] = match
+  const localClient = new LocalJdClient(`http://${host}:${portStr}`)
+  localClients.push(localClient)
+  // Only \w and - : this id ends up in URLs and in the extension's "#myjd-captcha=<id>&device=<id>" anchor, whose own
+  // parsing only accepts that character class.
+  registry.addLocal(`local-${name.replace(/[^\w-]/g, '_')}`, name, localClient)
+  app.log.warn(`Local-only device "${name}" added at ${host}:${portStr}: unauthenticated, unencrypted, LAN only, no MyJDownloader account used for it`)
+}
+if (!registry.all().length) throw new Error('No JDownloader device found (neither on the MyJDownloader account nor in LOCAL_DEVICES)')
 
 // Something else can wipe our registration while we run (the API key was cleared once, after which JD had no solver for Turnstile and skipped
 // every link of the host), so it is looked at again now and then. Not on a timer: a request of a client does it, when the last look is old.
@@ -130,7 +158,15 @@ app.addHook('onResponse', async (request, reply) => {
 // What the clients (Android app, browser extension) may expect of this backend. Raise it by one whenever a client change needs something new
 // here; a release says in compat.json which level it needs, and a client offers an update from GitHub only to a backend that has it.
 const API_LEVEL = 1
-app.get('/api/health', async () => ({ status: 'ok', version: VERSION, apiLevel: API_LEVEL, myjdCalls: client.calls, directCalls: client.directCalls, clients: activity.status() }))
+app.get('/api/health', async () => ({
+  status: 'ok',
+  version: VERSION,
+  apiLevel: API_LEVEL,
+  myjdCalls: client?.calls ?? 0,
+  directCalls: client?.directCalls ?? 0,
+  localCalls: localClients.reduce((sum, c) => sum + c.calls, 0),
+  clients: activity.status()
+}))
 app.get<{ Querystring: { force?: string } }>('/api/backend-update', async (request) => checkBackendUpdate(request.query.force === '1'))
 // The state of the devices is looked up now if the last look is older than 15 s (the list of devices: 30 s): a client that asks for it
 // (the popup of the extension, the web UI, the app's service) gets it fresh, and nobody asking means no call.
@@ -688,12 +724,20 @@ app.post<{ Body: AntiCaptchaBody }>('/createTask', async (request, reply) => {
   }
   return { errorId: 0, taskId: solverTasks.create(owner.id, String(task.type), url.toString(), task.websiteKey).id }
 })
+// JD tends to wipe our Anti-Captcha registration again shortly after it picks up a solved task's result (see the
+// comment above checkSolver): rather than wait for the next periodic, client-triggered check, this device's
+// registration is looked at again a little later, once per task, so the next Turnstile captcha is not missed.
+const recheckedAfterDelivery = new Set<number>()
 app.post<{ Body: AntiCaptchaBody }>('/getTaskResult', async (request, reply) => {
   const owner = registry.bySolverKey(request.body?.clientKey)
   if (!owner) return reply.code(401).send(antiCaptchaDenied)
   const task = solverTasks.get(Number(request.body?.taskId))
   if (!task || task.deviceId !== owner.id) return { errorId: 1, errorCode: 'ERROR_NO_SUCH_CAPCHA_ID', errorDescription: 'Unknown or expired task' }
   if (!task.token) return { errorId: 0, status: 'processing' }
+  if (!recheckedAfterDelivery.has(task.id)) {
+    recheckedAfterDelivery.add(task.id)
+    setTimeout(() => void registerSolver(owner, true), 15_000)
+  }
   return { errorId: 0, status: 'ready', solution: { token: task.token }, cost: '0', createTime: Math.floor(task.created / 1000), endTime: Math.floor(Date.now() / 1000), solveCount: 1 }
 })
 

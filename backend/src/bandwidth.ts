@@ -1,4 +1,4 @@
-import { DIRECT_POLL_MS, type MyJdClient } from './myjd/client.js'
+import { DIRECT_POLL_MS, type JdApiClient } from './myjd/client.js'
 
 export interface SpeedSample {
   t: number // ms timestamp
@@ -22,7 +22,7 @@ export class BandwidthHistory {
   ready: Promise<void> = Promise.resolve()
 
   constructor(
-    private readonly client: MyJdClient,
+    private readonly client: JdApiClient,
     private readonly deviceId: string,
     private readonly intervalMs = 3000,
     private readonly keepMs = 15 * 60 * 1000

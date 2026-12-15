@@ -34,6 +34,7 @@ anywhere (a NAS, a server, your PC); nothing has to be installed next to them.
 - [Quick start](#quick-start)
   - [Configuration](#configuration)
   - [Direct connection](#direct-connection)
+  - [Local-only devices (no MyJDownloader account)](docs/LOCAL_DEVICES.md)
 - [Browser extension and Android app](#browser-extension-and-android-app)
 - [MCP](#mcp)
 - [Development](#development)
@@ -61,7 +62,9 @@ anywhere (a NAS, a server, your PC); nothing has to be installed next to them.
 
 ## Quick start
 
-You need Docker with Compose and a MyJDownloader account with at least one connected JDownloader.
+You need Docker with Compose and a MyJDownloader account with at least one connected JDownloader. (No MyJDownloader account at
+all? See [Local-only devices](docs/LOCAL_DEVICES.md) — the rest of this quick start still applies, just without `MYJD_EMAIL`/
+`MYJD_PASSWORD`.)
 
 ```sh
 mkdir my-own-jdownloader && cd my-own-jdownloader
@@ -95,12 +98,13 @@ Everything is set in `.env` (see [.env.example](.env.example)):
 | `JD_SOLVER_URL` | Address under which the JDownloader reaches this app; enables the external captcha solver |
 | `MCP_WRITE` | `true` allows the MCP tools that change something (the switch in the settings overrides it) |
 | `MYJD_DIRECT` | `off` disables the direct connection |
+| `LOCAL_DEVICES` | Devices with no MyJDownloader account at all, reached straight over the LAN (`name@host:port`, comma-separated); see [Local-only devices](docs/LOCAL_DEVICES.md) |
 | `PUBLIC_URL`, `AMO_JWT_ISSUER`, `AMO_JWT_SECRET` | Firefox extension signing, optional |
 
 ### Direct connection
 
 By default every call goes through the MyJDownloader servers. If the app can reach your JDownloader in the LAN, it talks to it directly
-(a few milliseconds instead of ~35 and no load on the API). The only requirement is network access to the device: with Docker, join the
+(a few milliseconds instead of ~35 ms and no load on the API). The only requirement is network access to the device: with Docker, join the
 network of your JDownloader container in a `compose.override.yaml` next to `compose.yaml`:
 
 ```yaml
@@ -116,6 +120,11 @@ networks:
 ```
 
 If the address cannot be reached, the app falls back to the relay by itself. `GET /api/health` shows how many calls went each way.
+
+### Local-only devices (no MyJDownloader account)
+
+A device can also be used with no MyJDownloader account at all, nothing ever touching `api.jdownloader.org` — see
+[docs/LOCAL_DEVICES.md](docs/LOCAL_DEVICES.md) for the full setup, security notes and troubleshooting.
 
 ## Browser extension and Android app
 

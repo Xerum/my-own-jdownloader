@@ -29,7 +29,7 @@ export const DIRECT_POLL_MS = 1000
 const NOT_SENT = /ECONNRESET|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT/
 
 // Action -> how long (ms) the answer is kept. The lists the live views poll are short, configuration lives longer.
-const READ_TTL_MS: Record<string, number> = {
+export const READ_TTL_MS: Record<string, number> = {
   '/downloadsV2/queryPackages': 1000,
   '/downloadsV2/queryLinks': 1500,
   '/downloadsV2/getStopMark': 3000,
@@ -45,7 +45,15 @@ const READ_TTL_MS: Record<string, number> = {
   '/update/isUpdateAvailable': 60_000
 }
 // Reads that are not kept but do not change anything either. Every other action may change something: it drops the memory.
-const NEUTRAL = /\/(getSpeedInBps|getDownloadUrls|getVariants|getArchiveInfo|getArchiveSettings)$|^\/captcha\/get$/
+export const NEUTRAL = /\/(getSpeedInBps|getDownloadUrls|getVariants|getArchiveInfo|getArchiveSettings)$|^\/captcha\/get$/
+
+// What the business logic (devices.ts and everything it constructs) needs from a client, whether it talks to the MyJDownloader
+// relay/direct connection (MyJdClient) or straight to a device's own local, unauthenticated API (LocalJdClient).
+export interface JdApiClient {
+  callDevice<T = unknown>(deviceId: string, action: string, params?: unknown[]): Promise<T>
+  isDirect(deviceId: string): boolean
+  epoch(deviceId: string): number
+}
 
 const canConnect = (host: string, port: number) =>
   new Promise<boolean>((resolve) => {
@@ -91,7 +99,7 @@ export class MyJdApiError extends Error {
   }
 }
 
-export class MyJdClient {
+export class MyJdClient implements JdApiClient {
   private readonly loginSecret: Buffer
   private readonly deviceSecret: Buffer
   private session?: Session

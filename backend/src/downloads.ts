@@ -1,4 +1,4 @@
-import { DIRECT_POLL_MS, type MyJdClient } from './myjd/client.js'
+import { DIRECT_POLL_MS, type JdApiClient } from './myjd/client.js'
 
 // What JD reports about unpacking: queued / running, done (successful) or failed. Undefined: nothing to unpack.
 export type Extraction = 'queued' | 'running' | 'done' | 'error'
@@ -73,7 +73,7 @@ export class DownloadsPoller {
   private snapshotEpoch = -1 // what the client's change counter said when the snapshot was taken
 
   constructor(
-    private readonly client: MyJdClient,
+    private readonly client: JdApiClient,
     private readonly deviceId: string,
     private readonly intervalMs = 3000
   ) {}

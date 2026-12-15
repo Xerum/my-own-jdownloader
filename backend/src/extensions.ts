@@ -1,4 +1,4 @@
-import type { MyJdClient } from './myjd/client.js'
+import type { JdApiClient } from './myjd/client.js'
 
 // The extensions of one JDownloader (/extensions): ones that ship with it, ones that can be installed.
 export interface JdExtension {
@@ -22,7 +22,7 @@ interface RawExtension {
 
 export class Extensions {
   constructor(
-    private readonly client: MyJdClient,
+    private readonly client: JdApiClient,
     private readonly deviceId: string
   ) {}
 
