@@ -38,6 +38,8 @@ export interface DownloadsSnapshot {
   totalSpeed: number
   linkCount: number
   runningDownloads: number
+  // Since when a link has been reporting "Wait for Captcha-Slot" without a break: JD wants to ask for a captcha. With no captcha showing up for a long time this points to a JDownloader without a running MyJDownloader connect thread (see docs/LOCAL_DEVICES.md).
+  waitingForCaptchaSince?: number
   // The download controller of the device: running, paused, stopping, stopped or idle (not started). Empty if unknown.
   state: string
 }
@@ -67,6 +69,8 @@ type Listener = (snapshot: DownloadsSnapshot) => void
 export class DownloadsPoller {
   private snapshot: DownloadsSnapshot = { updatedAt: 0, packages: [], totalSpeed: 0, linkCount: 0, runningDownloads: 0, state: '' }
   private listeners = new Set<Listener>()
+  private captchaWaitSince = 0
+  private captchaWaitSeen = 0
   private timer?: NodeJS.Timeout
   private subscribed = false
   private polling = false
@@ -246,6 +250,16 @@ export class DownloadsPoller {
     return this.snapshot
   }
 
+  // JD alternates "Wait for Captcha-Slot" with "Starting...", so the wait only ends after a quiet spell.
+  private trackCaptchaWait(waiting: boolean): number | undefined {
+    const now = Date.now()
+    if (waiting) {
+      if (!this.captchaWaitSince || now - this.captchaWaitSeen > 30_000) this.captchaWaitSince = now
+      this.captchaWaitSeen = now
+    } else if (this.captchaWaitSince && now - this.captchaWaitSeen > 30_000) this.captchaWaitSince = 0
+    return this.captchaWaitSince || undefined
+  }
+
   private async poll(): Promise<void> {
     if (this.polling) return
     this.polling = true
@@ -314,6 +328,7 @@ export class DownloadsPoller {
         totalSpeed: packages.reduce((sum, p) => sum + p.speed, 0),
         linkCount: links.length,
         runningDownloads: links.filter((l) => l.running).length,
+        waitingForCaptchaSince: this.trackCaptchaWait(links.some((l) => /^wait for captcha-slot/i.test(l.status ?? ''))),
         state
       }
       for (const listener of this.listeners) listener(this.snapshot)

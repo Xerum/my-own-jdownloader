@@ -9,6 +9,7 @@ import { formatBytes, formatSpeed } from './format'
 import CaptchaDialog from './CaptchaDialog.vue'
 import JdDialogs from './JdDialogs.vue'
 import SolverAlert from './SolverAlert.vue'
+import CaptchaWaitHint from './CaptchaWaitHint.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import PromptDialog from './PromptDialog.vue'
 import ContextMenu from './ContextMenu.vue'
@@ -149,6 +150,8 @@ const grabber = useGrabber(grabberVisible)
 // Right after the page was opened with a device in the anchor: keep what the URL says.
 if (location.hash && !location.hash.includes('device=') && selected.value) location.hash = formatHash(tab.value, selected.value)
 const captchas = useCaptchas()
+const captchaHintDevice = computed(() => devices.value.find((d) => d.id === currentDevice.value)?.type === 'local')
+const captchaCount = (device: string) => captchas.jobs.value.filter((j) => j.device === device).length
 watch(captchas.jobs, (jobs) => notifyNewCaptchas(jobs))
 
 watch(grabber.analysing, (on) => (progress.value = on ? 'Analysing links…' : null), { immediate: true })
@@ -341,6 +344,7 @@ const onSectionDrop = (device: string, event: DragEvent) => {
           <span v-if="s.device.online === false" class="state">offline</span>
           <span v-else-if="s.packages.length" class="totals">{{ s.packages.length }} package{{ s.packages.length === 1 ? '' : 's' }} · {{ formatBytes(s.bytesLoaded) }} / {{ formatBytes(s.bytesTotal) }}<template v-if="s.speed > 0"> · {{ formatSpeed(s.speed) }}</template></span>
         </h2>
+        <CaptchaWaitHint v-if="s.device.type === 'local' && s.device.online !== false" :since="snapshots[s.device.id]?.waitingForCaptchaSince" :jobs="captchaCount(s.device.id)" />
         <p v-if="s.device.online === false" class="empty">This device is offline.</p>
         <LoadingState v-else-if="!s.loaded" variant="inline" text="Loading…" />
         <p v-else-if="!s.packages.length" class="empty">The download list is empty.</p>
@@ -359,6 +363,7 @@ const onSectionDrop = (device: string, event: DragEvent) => {
       </section>
     </template>
     <template v-else-if="tab === 'downloads'">
+      <CaptchaWaitHint v-if="captchaHintDevice" :since="snapshot?.waitingForCaptchaSince" :jobs="captchaCount(currentDevice)" />
       <LoadingState v-if="!snapshot" variant="page" text="Loading downloads…" />
       <div v-else-if="packages.length === 0" class="empty-big">
         <Download :size="72" :stroke-width="1.25" />

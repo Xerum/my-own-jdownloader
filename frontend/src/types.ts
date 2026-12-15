@@ -26,6 +26,7 @@ export interface DownloadsSnapshot {
   totalSpeed: number
   linkCount: number
   runningDownloads: number
+  waitingForCaptchaSince?: number
   state: string
 }
 
