@@ -458,13 +458,15 @@ app.post<{ Params: { area: string }; Body: { packageId?: unknown; dryRun?: unkno
   return dev(request).listOps[area].interleaveHosts(packageId as number, dryRun)
 })
 
-app.post<{ Params: { area: string }; Body: { packageId?: unknown } }>('/api/:area/sort-links', async (request, reply) => {
+app.post<{ Params: { area: string }; Body: { packageId?: unknown; linkIds?: unknown; by?: unknown } }>('/api/:area/sort-links', async (request, reply) => {
   const { area } = request.params
-  const { packageId } = request.body ?? {}
-  if ((area !== 'downloads' && area !== 'linkgrabber') || !Number.isSafeInteger(packageId)) {
+  const { packageId, by = 'name' } = request.body ?? {}
+  const linkIds = idList(request.body?.linkIds)
+  const target = linkIds?.length ? { linkIds } : Number.isSafeInteger(packageId) ? { packageId: packageId as number } : undefined
+  if ((area !== 'downloads' && area !== 'linkgrabber') || !target || (by !== 'name' && by !== 'size')) {
     return reply.code(400).send({ error: 'Invalid request' })
   }
-  return dev(request).listOps[area].sortLinks(packageId as number)
+  return dev(request).listOps[area].sortLinks(target, by)
 })
 
 app.post<{ Params: { area: string }; Body: { kind?: unknown; ids?: unknown; position?: unknown } }>('/api/:area/move-to-edge', async (request, reply) => {

@@ -434,11 +434,12 @@ export const interleaveHosts = async (t: Target) => {
   }
 }
 
-// Package: orders its links alphabetically by file name.
-export const sortLinks = async (t: Target) => {
+// Orders the selected links, or else all links of the package, alphabetically by file name or by size with the
+// smallest first. Sorting the same way a second time reverses the order.
+export const sortLinks = async (t: Target, by: 'name' | 'size') => {
   closeMenu()
   try {
-    await run(() => post(t, `/api/${t.area}/sort-links`, { packageId: t.id }))
+    await run(() => post(t, `/api/${t.area}/sort-links`, { ...(t.selectedLinkIds ? { linkIds: t.selectedLinkIds } : { packageId: t.id }), by }))
   } catch (e) {
     actionError.value = e instanceof Error ? e.message : String(e)
   }
