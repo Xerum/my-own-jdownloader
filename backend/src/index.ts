@@ -23,6 +23,7 @@ import { LocalJdClient } from './myjd/local-client.js'
 import { registerMcp } from './mcp.js'
 import { McpLog } from './mcplog.js'
 import { UiSettingsStore } from './uisettings.js'
+import { FolderHistory } from './folderhistory.js'
 import { VERSION } from './version.js'
 import { checkBackendUpdate } from './update.js'
 
@@ -221,7 +222,12 @@ app.post<{ Body: { linkId?: unknown; variantIds?: unknown } }>('/api/linkgrabber
   return { ok: true }
 })
 
-app.get('/api/linkgrabber/folders', async (request) => dev(request).grabber.getFolders())
+const folderHistory = new FolderHistory(join(process.env.DATA_DIR ?? './data', 'folders.json'))
+
+app.get('/api/linkgrabber/folders', async (request) => {
+  const context = dev(request)
+  return folderHistory.merge(context.id, await context.grabber.getFolders())
+})
 
 const optionalString = (value: unknown, max = 1000): string | undefined =>
   typeof value === 'string' && value.length <= max ? value : undefined
@@ -230,10 +236,12 @@ app.post<{ Body: Record<string, unknown> }>('/api/linkgrabber/add', async (reque
   const body = request.body ?? {}
   const links = body.links
   if (typeof links !== 'string' || !links.trim() || links.length > 200_000) return reply.code(400).send({ error: 'Invalid links' })
-  await dev(request).grabber.addLinks({
+  const context = dev(request)
+  const destinationFolder = optionalString(body.destinationFolder)
+  await context.grabber.addLinks({
     links,
     packageName: optionalString(body.packageName),
-    destinationFolder: optionalString(body.destinationFolder),
+    destinationFolder,
     extractPassword: optionalString(body.extractPassword),
     downloadPassword: optionalString(body.downloadPassword),
     autostart: body.autostart === true,
@@ -241,6 +249,7 @@ app.post<{ Body: Record<string, unknown> }>('/api/linkgrabber/add', async (reque
     deepDecrypt: body.deepDecrypt === true,
     overwritePackagizerRules: body.overwritePackagizerRules === true
   })
+  if (destinationFolder) folderHistory.add(context.id, destinationFolder)
   return { ok: true }
 })
 
