@@ -28,6 +28,7 @@ import { progress, showError } from './toast'
 import { askConfirm } from './confirm'
 import AddLinksModal from './AddLinksModal.vue'
 import LinkgrabberView from './LinkgrabberView.vue'
+import ClearFinished from './ClearFinished.vue'
 import CnlToggle from './CnlToggle.vue'
 import LoadingState from './LoadingState.vue'
 import NotifyToggle from './NotifyToggle.vue'
@@ -312,6 +313,7 @@ const onSectionDrop = (device: string, event: DragEvent) => {
     </nav>
     <DownloadControls v-if="!showingAll" :snapshots="snapshots" :targets="[currentDevice]" />
     <div class="header-tools">
+    <ClearFinished v-if="tab === 'downloads'" :snapshots="snapshots" :targets="showingAll ? devices.filter((d) => d.online !== false).map((d) => d.id) : [currentDevice]" />
     <CnlToggle />
     <NotifyToggle />
     <DevicePicker v-if="multiple" class="header-picker" :model-value="showingAll ? ALL : currentDevice" with-all @update:model-value="select" />
