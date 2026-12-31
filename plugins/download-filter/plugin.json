@@ -1,0 +1,8 @@
+{
+  "id": "download-filter",
+  "name": "Download filter",
+  "description": "Adds filters above the download list: show only the packages that are downloading, open or finished, and only those of certain hosters.",
+  "version": "1.0.0",
+  "ui": "ui.js",
+  "settings": []
+}

@@ -51,6 +51,6 @@ export default function register({ Vue, block, registerListFilter }) {
     }
   })
 
-  block('downloads-toolbar', SearchBar)
-  block('linkgrabber-toolbar', SearchBar)
+  block('downloads-toolbar', SearchBar, 'prepend')
+  block('linkgrabber-toolbar', SearchBar, 'prepend')
 }

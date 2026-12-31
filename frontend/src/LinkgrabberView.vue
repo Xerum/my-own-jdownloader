@@ -86,7 +86,7 @@ const matchesExt = (l: GrabberLink) => !extFilter.value.size || extFilter.value.
 // Packages reduced to the links that pass the filters (empty packages are hidden).
 const packages = computed(() =>
   livePackages.value
-    .map((p) => ({ ...p, links: p.links.filter((l) => matchesHost(l) && matchesExt(l) && matchesActiveFilters('linkgrabber', l.name)) }))
+    .map((p) => ({ ...p, links: p.links.filter((l) => matchesHost(l) && matchesExt(l) && matchesActiveFilters('linkgrabber', l)) }))
     .filter((p) => p.links.length)
 )
 const visibleLinks = computed(() => packages.value.flatMap((p) => p.links))

@@ -55,7 +55,7 @@ const { snapshot, snapshots, connected } = useDownloads()
 
 const packages = computed(() => snapshot.value?.packages ?? [])
 // What the list actually renders: the filter only hides cards, it never changes the totals above.
-const visiblePackages = computed(() => packages.value.filter((p) => matchesActiveFilters('downloads', p.name)))
+const visiblePackages = computed(() => packages.value.filter((p) => matchesActiveFilters('downloads', p)))
 
 // The overview: one section per device, offline devices with a note instead of a list.
 const sections = computed(() =>
@@ -66,7 +66,7 @@ const sections = computed(() =>
       device: d,
       loaded: Boolean(snap),
       packages: list,
-      visible: list.filter((p) => matchesActiveFilters('downloads', p.name)),
+      visible: list.filter((p) => matchesActiveFilters('downloads', p)),
       speed: d.online === false ? 0 : (snap?.totalSpeed ?? 0),
       bytesLoaded: list.reduce((sum, p) => sum + p.bytesLoaded, 0),
       bytesTotal: list.reduce((sum, p) => sum + p.bytesTotal, 0)
@@ -323,7 +323,7 @@ const onSectionDrop = (device: string, event: DragEvent) => {
   <DeviceDialog v-model="devicesOpen" />
 
   <div class="toolbar-band">
-    <ToolbarSlot v-if="tab === 'downloads'" name="downloads-toolbar" scope="downloads" />
+    <ToolbarSlot v-if="tab === 'downloads'" name="downloads-toolbar" scope="downloads" :items="statusSnapshot?.packages ?? []" />
     <ToolbarSlot v-if="tab === 'grabber'" name="linkgrabber-toolbar" scope="linkgrabber" />
   </div>
 
