@@ -51,13 +51,15 @@ export const entriesOf = (name: string): BlockEntry[] => (blockEntries.value[nam
 // --- List filters -------------------------------------------------------------------------------------------
 // Like blocks, but a plugin contributes a predicate instead of UI: a link/package is shown in a list only if
 // every active plugin's predicate for that list's scope returns true (no registered predicate: nothing hidden).
+// A predicate gets the name and the whole item (download list: the package, linkgrabber: the link).
 export interface ListFilterEntry {
   pluginId: string
-  predicate: (name: string) => boolean
+  predicate: (name: string, item: any) => boolean
 }
 export const listFilterEntries = shallowRef<Record<string, ListFilterEntry[]>>({})
-export const matchesActiveFilters = (scope: string, name: string): boolean =>
-  (listFilterEntries.value[scope] ?? []).filter((e) => activeIds.value.has(e.pluginId)).every((e) => e.predicate(name))
+// `except` leaves out one plugin's own filter, for counting what it could choose from.
+export const matchesActiveFilters = (scope: string, item: { name: string }, except?: string): boolean =>
+  (listFilterEntries.value[scope] ?? []).filter((e) => e.pluginId !== except && activeIds.value.has(e.pluginId)).every((e) => e.predicate(item.name, item))
 
 const loadedUi = new Set<string>()
 const loadUi = async (p: PluginInfo): Promise<void> => {
@@ -73,7 +75,7 @@ const loadUi = async (p: PluginInfo): Promise<void> => {
         next[name] = [...(next[name] ?? []).filter((e) => !(e.pluginId === p.id && e.mode === mode)), { pluginId: p.id, component: markRaw(component), mode }]
         blockEntries.value = next
       },
-      registerListFilter: (scope: string, predicate: (name: string) => boolean) => {
+      registerListFilter: (scope: string, predicate: ListFilterEntry['predicate']) => {
         const next = { ...listFilterEntries.value }
         next[scope] = [...(next[scope] ?? []).filter((e) => e.pluginId !== p.id), { pluginId: p.id, predicate }]
         listFilterEntries.value = next

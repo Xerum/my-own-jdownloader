@@ -27,7 +27,8 @@ export const MENU_ENTRIES: MenuEntry[] = [
   { id: 'moveToDevice', label: 'Move to device', hint: 'Packages only, also possible by drag and drop between devices in the "all devices" overview', default: true },
   { id: 'split', label: 'Split by host', hint: 'Packages only', default: true },
   { id: 'interleave', label: 'Interleave hosters', hint: 'Packages with more than one host', default: true },
-  { id: 'sort', label: 'Sort links alphabetically', hint: 'Packages only', default: true },
+  { id: 'sort', label: 'Sort links by name', hint: 'Packages and selected links, a second time reverses', default: true },
+  { id: 'sortSize', label: 'Sort links by size', hint: 'Packages and selected links, smallest first, a second time reverses', default: true },
   { id: 'move', label: 'Move up / down / to top / to bottom', hint: 'Also possible by drag and drop', default: true },
   { id: 'cleanup', label: 'Clean up', hint: 'Remove the disabled, failed, finished, offline or duplicate links of the selection', default: true },
   { id: 'reset', label: 'Reset', hint: 'Deletes the downloaded files and starts again', default: true }

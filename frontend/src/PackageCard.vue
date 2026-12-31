@@ -9,6 +9,7 @@ import PriorityMark from './PriorityMark.vue'
 import { clearHovered, changeTick, menuOn, openMenu, setHovered, setMarked, type LinkDetails, type Target } from './itemActions'
 import { computed, onUnmounted, reactive, ref, watch, watchEffect } from 'vue'
 import PackageSlot from './PackageSlot.vue'
+import { matchesActiveFilters } from './plugins'
 import { formatBytes, formatLongEta, formatSpeed } from './format'
 import { coarsePointer, longPress } from './longPress'
 import { useDragReorder } from './dragReorder'
@@ -212,6 +213,13 @@ watchEffect(() => {
   setMarked(markKey, picked.value ? pkgTarget.value : link ? linkTarget(link) : null)
 })
 onUnmounted(() => setMarked(markKey, null))
+// A package a filter hides must not stay selected: actions on the selection would hit what nobody sees.
+onUnmounted(() => {
+  if (matchesActiveFilters('downloads', props.pkg)) return
+  if (picked.value) selectedDownloadPackages.value = new Set([...selectedDownloadPackages.value].filter((id) => id !== props.pkg.uuid))
+  const own = new Set((links.value ?? []).map((l) => l.uuid))
+  if ([...selectedDownloadLinks.value].some((id) => own.has(id))) selectedDownloadLinks.value = new Set([...selectedDownloadLinks.value].filter((id) => !own.has(id)))
+})
 
 const loadLinks = async () => {
   try {

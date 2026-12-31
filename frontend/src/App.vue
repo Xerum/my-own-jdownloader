@@ -29,6 +29,7 @@ import { progress, showError } from './toast'
 import { askConfirm } from './confirm'
 import AddLinksModal from './AddLinksModal.vue'
 import LinkgrabberView from './LinkgrabberView.vue'
+import ClearFinished from './ClearFinished.vue'
 import CnlToggle from './CnlToggle.vue'
 import LoadingState from './LoadingState.vue'
 import NotifyToggle from './NotifyToggle.vue'
@@ -55,7 +56,7 @@ const { snapshot, snapshots, connected } = useDownloads()
 
 const packages = computed(() => snapshot.value?.packages ?? [])
 // What the list actually renders: the filter only hides cards, it never changes the totals above.
-const visiblePackages = computed(() => packages.value.filter((p) => matchesActiveFilters('downloads', p.name)))
+const visiblePackages = computed(() => packages.value.filter((p) => matchesActiveFilters('downloads', p)))
 // Marking (All, Ctrl+A, shift+click ranges) acts on the rendered packages only, so a filter narrows it too.
 const packageIds = computed(() => visiblePackages.value.map((p) => p.uuid))
 
@@ -64,7 +65,7 @@ const sections = computed(() =>
   devices.value.map((d) => {
     const snap = snapshots.value[d.id]
     const list = snap?.packages ?? []
-    const visible = list.filter((p) => matchesActiveFilters('downloads', p.name))
+    const visible = list.filter((p) => matchesActiveFilters('downloads', p))
     return {
       device: d,
       loaded: Boolean(snap),
@@ -108,7 +109,7 @@ watch(packages, (list) => {
 // (e.g. remove with files) would also hit what you can't see: drop the marks of hidden packages. Link marks can span
 // packages, so they are cleared as soon as another package gets hidden.
 const hiddenPackageIds = computed(
-  () => new Set([...packages.value, ...sections.value.flatMap((s) => s.packages)].filter((p) => !matchesActiveFilters('downloads', p.name)).map((p) => p.uuid))
+  () => new Set([...packages.value, ...sections.value.flatMap((s) => s.packages)].filter((p) => !matchesActiveFilters('downloads', p)).map((p) => p.uuid))
 )
 watch(hiddenPackageIds, (hidden, before) => {
   const marked = selectedDownloadPackages.value
@@ -347,6 +348,7 @@ const onSectionDrop = (device: string, event: DragEvent) => {
     </nav>
     <DownloadControls v-if="!showingAll" :snapshots="snapshots" :targets="[currentDevice]" />
     <div class="header-tools">
+    <ClearFinished v-if="tab === 'downloads'" :snapshots="snapshots" :targets="showingAll ? devices.filter((d) => d.online !== false).map((d) => d.id) : [currentDevice]" />
     <CnlToggle />
     <NotifyToggle />
     <DevicePicker v-if="multiple" class="header-picker" :model-value="showingAll ? ALL : currentDevice" with-all @update:model-value="select" />
@@ -356,7 +358,7 @@ const onSectionDrop = (device: string, event: DragEvent) => {
   <DeviceDialog v-model="devicesOpen" />
 
   <div class="toolbar-band">
-    <ToolbarSlot v-if="tab === 'downloads'" name="downloads-toolbar" scope="downloads" />
+    <ToolbarSlot v-if="tab === 'downloads'" name="downloads-toolbar" scope="downloads" :items="statusSnapshot?.packages ?? []" />
     <ToolbarSlot v-if="tab === 'grabber'" name="linkgrabber-toolbar" scope="linkgrabber" />
   </div>
 

@@ -143,14 +143,46 @@ export class ListOps {
     return { hosts, parts: chosen.length, disable: duplicates.length }
   }
 
-  // Orders the links of a package alphabetically by file name (numbers by value: "part2" before "part10").
-  async sortLinks(packageId: number): Promise<{ links: number }> {
-    const links = (await this.call('queryLinks', [{ maxResults: -1, startAt: 0, packageUUIDs: [packageId], name: true }])) as { uuid: number; name?: string }[]
-    if (links.length < 2) throw new Error('The package has fewer than two links')
-    const sorted = [...links].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', undefined, { numeric: true, sensitivity: 'base' }))
-    // One call per link: the order of several ids in a single call is up to JD.
-    for (let i = 0; i < sorted.length; i++) await this.call('moveLinks', [[sorted[i].uuid], i === 0 ? -1 : sorted[i - 1].uuid, packageId])
-    return { links: sorted.length }
+  // Orders links by file name (numbers by value: "part2" before "part10") or by size, smallest first: either all
+  // links of a package, or the given links, which then trade places among themselves (inside their own package) while
+  // all others stay. Links already in that order get the reverse one. Links of unknown size come last in both
+  // directions, links of equal size are ordered by name.
+  async sortLinks(target: { packageId: number } | { linkIds: number[] }, by: 'name' | 'size'): Promise<{ links: number }> {
+    type L = { uuid: number; packageUUID: number; name?: string; bytesTotal?: number }
+    const all = (await this.call('queryLinks', [
+      { maxResults: -1, startAt: 0, ...('packageId' in target ? { packageUUIDs: [target.packageId] } : {}), packageUUID: true, name: true, bytesTotal: true }
+    ])) as L[]
+    const wanted = 'linkIds' in target ? new Set(target.linkIds) : undefined
+    const packages = new Map<number, L[]>()
+    for (const l of all) packages.set(l.packageUUID, [...(packages.get(l.packageUUID) ?? []), l])
+    const groups = [...packages]
+      .map(([packageId, links]) => ({ packageId, links, picked: wanted ? links.filter((l) => wanted.has(l.uuid)) : links }))
+      .filter((g) => g.picked.length > 1)
+    if (!groups.length) throw new Error('Fewer than two links of one package to sort')
+
+    const unknown = (l: L) => Number(by === 'size' && !((l.bytesTotal ?? 0) > 0))
+    const byName = (a: L, b: L) => (a.name ?? '').localeCompare(b.name ?? '', undefined, { numeric: true, sensitivity: 'base' })
+    const compare = (a: L, b: L) => (by === 'size' ? (a.bytesTotal ?? 0) - (b.bytesTotal ?? 0) : 0) || byName(a, b)
+    const order = (links: L[], direction: 1 | -1) => [...links].sort((a, b) => unknown(a) - unknown(b) || direction * compare(a, b))
+    const direction = groups.every((g) => order(g.picked, 1).every((l, i) => l === g.picked[i])) ? -1 : 1
+
+    let count = 0
+    for (const { packageId, links, picked } of groups) {
+      const sorted = order(picked, direction)
+      const places = new Set(picked)
+      let next = 0
+      const goal = links.map((l) => (places.has(l) ? sorted[next++] : l))
+      // One call per link that is out of place: the order of several ids in a single call is up to JD.
+      const current = [...links]
+      for (let i = 0; i < goal.length; i++) {
+        if (current[i] === goal[i]) continue
+        await this.call('moveLinks', [[goal[i].uuid], i === 0 ? -1 : goal[i - 1].uuid, packageId])
+        current.splice(current.indexOf(goal[i]), 1)
+        current.splice(i, 0, goal[i])
+      }
+      count += picked.length
+    }
+    return { links: count }
   }
 
   // Moves packages (or links, inside their own package) to the top or the bottom of the list, or one step up / down.

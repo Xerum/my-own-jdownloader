@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArchiveRestore, BrushCleaning, CircleCheck, Flag, KeyRound, Lock, RotateCcw, SkipForward, Check, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Folder, FolderOutput, OctagonPause, Layers, Link2, Merge, PackagePlus, Pencil, Play, Power, PowerOff, ArrowDownAZ, Server, Shuffle, Split, Square, Trash2 } from '@lucide/vue'
+import { ArchiveRestore, BrushCleaning, CircleCheck, Flag, KeyRound, Lock, RotateCcw, SkipForward, Check, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Folder, FolderOutput, OctagonPause, Layers, Link2, Merge, PackagePlus, Pencil, Play, Power, PowerOff, ArrowDownAZ, ArrowDownNarrowWide, Server, Shuffle, Split, Square, Trash2 } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import PriorityMark from './PriorityMark.vue'
 import { menuEntryOn as on } from './menuConfig'
@@ -175,9 +175,14 @@ onUnmounted(() => {
           <Shuffle :size="15" /> Interleave hosters…
         </button>
       </li>
-      <li v-if="on('sort') && target.kind === 'package'">
-        <button type="button" role="menuitem" @click="sortLinks(target)">
-          <ArrowDownAZ :size="15" /> Sort links alphabetically
+      <li v-if="on('sort') && (target.kind === 'package' || target.selectedLinkIds)">
+        <button type="button" role="menuitem" @click="sortLinks(target, 'name')">
+          <ArrowDownAZ :size="15" /> Sort {{ target.selectedLinkIds ? `${target.selectedLinkIds.length} selected` : 'links' }} by name
+        </button>
+      </li>
+      <li v-if="on('sortSize') && (target.kind === 'package' || target.selectedLinkIds)">
+        <button type="button" role="menuitem" @click="sortLinks(target, 'size')">
+          <ArrowDownNarrowWide :size="15" /> Sort {{ target.selectedLinkIds ? `${target.selectedLinkIds.length} selected` : 'links' }} by size
         </button>
       </li>
       <template v-if="hasArchiveEntries && (on('archiveOptions') || on('extractFolder') || on('archivePassword'))">
